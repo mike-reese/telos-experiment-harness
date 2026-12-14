@@ -1,0 +1,9 @@
+{# The line at the top of each page of the flow: each pair chosen so far, each part a link
+   back to that step with the later choices dropped. #}
+<p class="choices" data-part="choices">
+  {% for c in choices %}
+  <span data-kind="{{ c.kind }}">{{ c.kind }}: <a href="{{ c.select }}"><code>{{ c.name }}</code></a> at <a href="{{ c.commit_page }}"><code>{{ c.commit[:12] }}</code></a> (<span class="status {{ 'completed' if c.state == 'passed' else c.state }}">{{ c.state }}</span>)</span>{{ " · " if not loop.last }}
+  {% else %}
+  <span class="empty">nothing chosen yet</span>
+  {% endfor %}
+</p>

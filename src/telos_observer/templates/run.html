@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ view.arm }}{% endblock %}
+{% block steady %}
+{# The title, the lead, and the interface section stay while the run view below is swapped.
+   The run's status in the lead changes only when the run ends, and the page reloads then. #}
+<div class="steady" data-steady="{% for v in views %}{{ v.writer }}/{{ v.name }}{% if not loop.last %},{% endif %}{% else %}none{% endfor %}">
+<h1>{{ experiment_id }} <span class="title">arm {{ view.arm }}</span></h1>
+<p class="lead">
+  Run <code>{{ run.id }}</code>, <span class="status {{ run.status }}">{{ run.status }}</span>.
+  {% if run.kind == "conformance" %}
+  The conformance episode of version <code>{{ experiment_id }}</code>. <a href="/inventory">Back to the inventory</a>
+  {% else %}
+  <a href="/experiments/{{ experiment_id }}?run={{ run.id | q }}&stage={{ stage }}&arm={{ view.arm | q }}">Back to the experiment</a>
+  {% endif %}
+</p>
+{% if views %}
+<section class="interface" id="interface" data-part="interface">
+  <h2>Interface</h2>
+  <p class="hint">The views the environment's version and the system's version declare, the
+    environment's first. Each draws from its own container's records; the observer sends each
+    view only its own container's lines, live or up to the moment of the bar, one moment for all.</p>
+  <div class="replay" data-part="replay">
+    <button type="button" data-action="play">Play</button>
+    <select data-action="speed" aria-label="Speed of play">
+      <option value="1">1×</option><option value="10">10×</option><option value="60">60×</option>
+    </select>
+    <button type="button" data-action="live">Live</button>
+    <input type="range" min="0" max="0" value="0" step="1" data-action="seek" aria-label="The moment">
+    <code data-part="moment">no line yet</code>
+    <span class="hint" data-part="count"></span>
+    <span class="mode" data-part="mode">live</span>
+  </div>
+  <div class="views">
+    {% for v in views %}
+    <figure class="view" data-view="{{ v.name }}" data-writer="{{ v.writer }}">
+      <figcaption>{{ v.title }} <small>{{ v.writer }}: {{ v.description }}</small></figcaption>
+      <iframe sandbox="allow-scripts" title="{{ v.title }}" data-lines="{{ arm_url }}/lines/{{ v.writer }}?stage={{ stage }}" src="{{ arm_url }}/views/{{ v.writer }}/{{ v.name | q }}?stage={{ stage }}"></iframe>
+    </figure>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+</div>
+{% endblock %}
+{% block content %}
+<section class="run-view" data-part="run-view" data-arm="{{ view.arm }}">
+{% set base_url = "/runs/" ~ experiment_id ~ "/" ~ (run.id | q) ~ "/" ~ (view.arm | q) ~ "?stage=" ~ stage %}
+{% include "run_view.html" %}
+</section>
+{% endblock %}
+{% block scripts %}{% if views %}<script src="/static/interface.js"></script>{% endif %}{% endblock %}

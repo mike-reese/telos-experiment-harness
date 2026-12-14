@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}{{ "Archive" if archived else "Ledger" }}{% endblock %}
+{% block content %}
+<h1>{{ "Archived experiments" if archived else "Ledger" }}</h1>
+<p class="lead">
+  {% if archived %}
+  Each experiment in <code>experiments/archive/</code>, in name order.
+  {% else %}
+  Each directory in <code>experiments/</code> whose manifest is an experiment, in name order,
+  joined with its runs in the store. The table is not sorted by any score. A click on a row
+  opens the experiment.
+  {% endif %}
+</p>
+{% if tags %}
+<p class="tags">
+  Tag:
+  <a href="{{ '/archive' if archived else '/' }}{% if group_id %}?group={{ group_id | q }}{% endif %}"{% if not tag %} class="current"{% endif %}>all</a>
+  {% for t in tags %}
+  <a href="{{ '/archive' if archived else '/' }}?tag={{ t | q }}{% if group_id %}&amp;group={{ group_id | q }}{% endif %}"{% if t == tag %} class="current"{% endif %}>{{ t }}</a>
+  {% endfor %}
+</p>
+{% endif %}
+<p class="tags">Group:
+  <a href="{{ '/archive' if archived else '/' }}{% if tag %}?tag={{ tag | q }}{% endif %}"{% if not group_id %} class="current"{% endif %}>all</a>
+  {% for group in groups %}
+  <a href="{{ '/archive' if archived else '/' }}?group={{ group.group_id | q }}{% if tag %}&amp;tag={{ tag | q }}{% endif %}"
+    {% if group_id == group.group_id %}class="current"{% endif %}>{{ group.group_id }} — {{ group.name }}</a>
+  {% endfor %}
+</p>
+<table class="ledger" data-count="{{ rows | length }}">
+  <thead>
+    <tr>
+      <th>ID</th><th>Group</th><th>Title</th><th>Tags</th><th>Parent question</th>
+      <th>The variable</th><th>Runs</th><th>Scores</th><th>Verdict</th>
+      <th>Difference</th><th>Status</th>{% if not archived %}<th></th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+  {% for row in rows %}
+    {% set e = row.experiment %}
+    <tr class="experiment" data-experiment="{{ e.id }}" data-href="/experiments/{{ e.id }}"
+        data-verdict="{{ row.verdict }}" data-status="{{ row.status }}">
+      <td><a href="/experiments/{{ e.id }}">{{ e.id }}</a></td>
+      <td>{% if e.group_id %}<a href="{{ '/archive' if archived else '/' }}?group={{ e.group_id | q }}">{{ e.group_id }}</a>{% else %}–{% endif %}</td>
+      <td>{{ e.card.title or "(no title)" }}</td>
+      <td>{{ e.tags | join(", ") }}</td>
+      <td>{{ e.card.parent_question }}</td>
+      <td class="variable" data-kind="{{ row.variable.kind }}">
+        {% if row.variable.kind == "slot" and row.variable.key %}
+        <span class="key-name">{{ row.variable.key }}</span>:
+        {% for arm, value in row.variable.by_arm.items() %}<span class="form">{{ arm }} = {{ value.form if value else "–" }}</span>{{ ", " if not loop.last }}{% endfor %}
+        {% elif row.variable.kind == "configuration" %}
+        <span class="key-name">configuration</span>: {{ row.variable.count }} slots differ
+        {% elif row.variable.kind == "none" %}
+        <span class="key-name">none</span>: identical arms
+        {% else %}–{% endif %}
+        {% if e.repeats > 1 %}<small class="repeats">× {{ e.repeats }} runs</small>{% endif %}
+      </td>
+      <td class="n">{{ row.runs }}</td>
+      <td class="n scores" data-scores="{{ row.scores | map('num') | join(' / ') }}">{{ row.scores | map("num") | join(" / ") or "–" }}</td>
+      <td><span class="verdict {{ row.verdict }}">{{ row.verdict }}</span></td>
+      <td class="n">{{ row.difference | num }}</td>
+      <td><span class="status {{ row.status | replace(' ', '-') }}">{{ row.status }}</span></td>
+      {% if not archived %}
+      <td>
+        <form method="post" action="/experiments/{{ e.id }}/archive" class="inline">
+          <button type="submit" name="archive" value="{{ e.id }}">Archive</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+  {% else %}
+    <tr><td colspan="12" class="empty">No experiments match.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

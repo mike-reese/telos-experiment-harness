@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "telos-experiment-harness"
+version = "0.1.0"
+description = "Reproducible Docker experiment runner for preregistered AI agent evaluations with SQLite tracking and an observer UI"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.10,<3",
+    "PyYAML>=6.0.2,<7",
+    "telos-contracts @ git+https://github.com/mike-reese/telos-contracts.git@v0.18.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10", "nbclient>=0.10,<1", "nbformat>=5.10,<6", "ipykernel>=6.29,<8", "jupyterlab>=4.3,<5", "ruff>=0.11,<1"]
+# The observer (B5): the local web page. It needs a template engine and nothing else.
+observer = ["jinja2>=3.1,<4"]
+
+[project.scripts]
+telos-experiment = "telos_experiments.cli:main"
+
+# Extra commands of `telos-experiment`. The harness finds them by this group and imports no
+# package by name. `telos_experiments` does not import `telos_observer`.
+[project.entry-points."telos_experiment.commands"]
+observe = "telos_observer.cli:main"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/telos_experiments", "src/telos_observer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+# Runs are evidence, not code. Each one holds a read-only source snapshot.
+extend-exclude = ["runs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]

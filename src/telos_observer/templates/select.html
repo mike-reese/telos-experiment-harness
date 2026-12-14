@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}New experiment: the {{ kind }}{% endblock %}
+{% block content %}
+<h1>New experiment <span class="title">select the {{ kind }} repository</span></h1>
+{% include "choices.html" %}
+<p class="lead">
+  Choose a registered {{ kind }} repository, or register one and choose it. The next page lists
+  the commits of its checkout.
+</p>
+{% if message %}<p class="problem" data-part="message">{{ message }}</p>{% endif %}
+<section class="repositories" data-part="select" data-kind="{{ kind }}">
+  <h2>Registered {{ kind }} repositories</h2>
+  <ul class="select">
+    {% for r in repositories %}
+    <li data-repository="{{ r.name }}"><a href="{{ choose_url(r.name) }}"><code>{{ r.name }}</code></a> <small>{{ r.checkout }}</small></li>
+    {% else %}
+    <li class="empty">No {{ kind }} repository is registered. Register one below.</li>
+    {% endfor %}
+  </ul>
+</section>
+<section class="register-block" data-part="register-block">
+  <h2>Register a {{ kind }} repository</h2>
+  <p class="hint">A name and the root of a git checkout on this computer. The repository is
+    chosen once registered.</p>
+  {% include "register.html" %}
+</section>
+{% endblock %}

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Inventory{% endblock %}
+{% block content %}
+<h1>Inventory</h1>
+<p class="lead">
+  The registered repositories and the versions the harness built and judged, newest first.
+  A version that passed can be launched; the checks and the log of each are here. A build is a
+  row the build process acts on; this page reads the store again while one is in progress.
+</p>
+{% if message %}<p class="problem" data-part="message">{{ message }}</p>{% endif %}
+
+{% if building %}
+<section class="building" data-part="building">
+  <h2>Building</h2>
+  <ul>
+    {% for b in building %}
+    <li data-repository="{{ b.repository }}" data-commit="{{ b.commit }}">building <code>{{ b.repository }}</code> at <code>{{ b.commit[:12] }}</code> since <code>{{ b.requested_at }}</code>{% if b.counterpart_repository %} with <code>{{ b.counterpart_repository }}</code> at <code>{{ b.counterpart_commit[:12] }}</code>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  <p class="hint">This page reads the store again each {{ poll_s }} s.</p>
+</section>
+{% endif %}
+
+{% for k in kinds %}
+<section class="repositories" data-part="{{ k.kind }}">
+  <h2>{{ k.kind | capitalize }} repositories</h2>
+  {% for r in k.repositories %}
+  <div class="repository" data-repository="{{ r.row.name }}">
+    <h3><code>{{ r.row.name }}</code> <small>{{ r.row.checkout }}, registered by {{ r.row.registered_by }} at {{ r.row.registered_at }}</small></h3>
+    <table class="versions">
+      <thead><tr><th>version</th><th>commit</th><th>state</th><th>built at</th><th>evidence</th></tr></thead>
+      <tbody>
+      {% for v in r.versions %}
+      <tr class="version" data-version="{{ v.row.id }}" data-state="{{ v.state }}">
+        <td><code>{{ v.row.id }}</code></td>
+        <td><code>{{ v.short }}</code> {{ v.subject }}</td>
+        <td><span class="status {{ 'completed' if v.state == 'passed' else 'failed' }}">{{ v.state }}</span>{% if v.failed_check %} <code class="failed-check">{{ v.failed_check }}</code>{% endif %}</td>
+        <td>{{ v.row.built_at }}</td>
+        <td>
+          <details>
+            <summary>{{ v.row.checks | length }} checks, the log</summary>
+            <table class="checks">
+              <tbody>
+              {% for name, ok, detail in v.row.checks or [] %}
+              <tr data-check="{{ name }}"><td><code>{{ name }}</code></td><td>{{ "passed" if ok else "failed" }}</td><td>{{ detail }}</td></tr>
+              {% endfor %}
+              </tbody>
+            </table>
+            {% if v.conformance %}<p><a href="{{ v.conformance }}">the conformance run</a></p>{% endif %}
+            <pre class="log">{{ v.row.log }}</pre>
+          </details>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="empty">no version yet</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No {{ k.kind }} repository is registered.</p>
+  {% endfor %}
+</section>
+{% endfor %}
+
+<section class="register-block" data-part="register-block">
+  <h2>Register a repository</h2>
+  <p class="hint">A kind, a name, and the root of a git checkout on this computer. Registering
+    is a row; the build comes after.</p>
+  {% include "register.html" %}
+</section>
+
+<section class="build-block" data-part="build-block">
+  <h2>Build a version</h2>
+  <p class="hint">A registered name and a ref of its checkout: a commit, a branch, or a tag.
+    The harness takes the tree, builds, runs the conformance episode, and judges. The
+    counterpart is the stub of the other kind unless one is named.</p>
+  <form method="post" action="/inventory/build" class="build" data-part="build">
+    <input type="hidden" name="next" value="/inventory">
+    <label class="field">
+      <span class="name">Repository</span>
+      <select name="name">
+        {% for k in kinds %}{% for r in k.repositories %}
+        <option value="{{ r.row.name }}">{{ r.row.name }} ({{ k.kind }})</option>
+        {% endfor %}{% endfor %}
+      </select>
+    </label>
+    <label class="field">
+      <span class="name">Ref</span>
+      <input type="text" name="ref" value="HEAD">
+    </label>
+    <label class="field">
+      <span class="name">Counterpart <small>name:ref, or empty for the stub</small></span>
+      <input type="text" name="counterpart" value="">
+    </label>
+    <p class="actions"><button type="submit">Build</button></p>
+  </form>
+</section>
+{% endblock %}

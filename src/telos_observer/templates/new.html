@@ -1,0 +1,305 @@
+{% extends "base.html" %}
+{% block title %}New experiment{% endblock %}
+{% block content %}
+<h1>New experiment <span class="title">the form</span></h1>
+{% include "choices.html" %}
+{% if source %}
+<p class="lead" data-part="source-run">Prefilled from run <code>{{ source.run_id }}</code> of
+  <code>{{ source.experiment_id }}</code>. Review the values before starting a new experiment.</p>
+{% if version_changed %}
+<p class="problem" data-part="version-changed">A selected version differs from the version recorded by that run. The new run may use different images.</p>
+{% endif %}
+{% endif %}
+<p class="lead">
+  The submit button writes <code>experiments/{{ next_id }}/manifest.yaml</code> and then starts
+  the harness. The sections, the forms, and the variants come from the catalogs of the two
+  versions the address names.
+</p>
+{% if problems %}
+<ul class="problems">
+  {% for p in problems %}<li>{{ p }}</li>{% endfor %}
+</ul>
+{% endif %}
+<form method="post" action="{{ address }}" id="launch" class="launch">
+
+<fieldset class="group">
+  <legend>Experiment group</legend>
+  <label class="field"><span class="name">Group</span>
+    <select name="group_choice" id="group-choice">
+      <option value=""{% if not form.get('group_choice') %} selected{% endif %}>No group</option>
+      {% for group in groups %}
+      <option value="{{ group.group_id }}" data-name="{{ group.name }}"
+        {% if form.get('group_choice') == group.group_id %}selected{% endif %}>{{ group.group_id }} — {{ group.name }}</option>
+      {% endfor %}
+      <option value="__new__"{% if form.get('group_choice') == '__new__' %} selected{% endif %}>New group ({{ next_group_id }})</option>
+    </select>
+  </label>
+  <label class="field"><span class="name">Group name</span>
+    <input type="text" name="group_name" id="group-name" value="{{ form.get('group_name', '') }}"
+      placeholder="Enter a name for a new group">
+  </label>
+  <label class="field" id="group-description-field"><span class="name">Group description</span>
+    <textarea name="group_description" rows="2">{{ form.get('group_description', '') }}</textarea>
+  </label>
+  <p class="hint">Each experiment keeps its own ID. A group collects related experiments.</p>
+</fieldset>
+
+<fieldset class="card">
+  <legend>1. The card</legend>
+  {% for name in card_fields %}
+  <label class="field">
+    <span class="name">{{ name | replace("_", " ") }}{% if name != "tags" %} <em>required</em>{% endif %}</span>
+    {% if name in ("title", "tags", "parent_question", "depends_on") %}
+    <input type="text" name="card.{{ name }}" value="{{ form.get('card.' ~ name, '') }}"
+      {% if name == "tags" %}placeholder="comma separated, may be empty"{% endif %}
+      {% if name == "depends_on" %}placeholder="none, or experiment IDs, comma separated"{% endif %}>
+    {% else %}
+    <textarea name="card.{{ name }}" rows="2">{{ form.get('card.' ~ name, '') }}</textarea>
+    {% endif %}
+  </label>
+  {% endfor %}
+</fieldset>
+
+<fieldset class="arms">
+  <legend>2. The arms</legend>
+  <p class="hint">
+    The first arm is the control. What the other arms may differ in is the variable, chosen
+    below: one slot, the same in each; the whole configuration; or nothing, an A/A run. The
+    harness states each rule, and the Check button asks it. Add an arm and name it; Copy from
+    control fills it with the control's values.
+    <button type="button" id="add-arm">Add arm</button>
+  </p>
+  <input type="hidden" name="arms" id="arms" value="{{ form.get('arms', '') }}">
+  <div class="editors" id="editors">
+  {% for arm in arms %}
+  <div class="arm" data-arm="{{ arm }}">
+    <h3>
+      <input type="text" class="arm-name" value="{{ arm }}" pattern="[a-z][a-z0-9_-]*" title="[a-z][a-z0-9_-]*"{% if loop.first %} readonly{% endif %}>
+      {% if loop.first %}<small>the control</small>{% else %}<button type="button" class="copy-control">Copy from control</button> <button type="button" class="remove-arm">Remove arm</button>{% endif %}
+    </h3>
+    {% for section in system[sections] %}
+    <section class="section" data-section="{{ section.name }}" data-kind="section">
+      <h4>{{ section.name }}</h4>
+      <p class="description">{{ section.description }}</p>
+      <div class="options">
+        {% for f in section.forms %}
+        <label class="option" title="{{ f.description }}">
+          <input type="radio" name="arm.{{ arm }}.section.{{ section.name }}" value="{{ f.name }}"
+            {% if form.get('arm.' ~ arm ~ '.section.' ~ section.name) == f.name %}checked{% endif %}>
+          <span class="form-name">{{ f.name }}</span>{% if f.standard %} <span class="standard">standard</span>{% endif %}
+        </label>
+        {% endfor %}
+      </div>
+      {% for f in section.forms if f.params %}
+      <div class="params" data-form="{{ f.name }}">
+        {% for p in f.params %}
+        {% set key = 'arm.' ~ arm ~ '.param.' ~ section.name ~ '.' ~ f.name ~ '.' ~ p.name %}
+        <label class="param">
+          <span class="name">{{ p.name }} <small>{{ p.type }}</small></span>
+          <input type="text" name="{{ key }}" value="{{ form.get(key, '') }}" placeholder="{{ p.example }}">
+          <small class="description">{{ p.description }}</small>
+        </label>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </section>
+    {% endfor %}
+    {% set controls_title = 'controls of the system' %}
+    {% set controls_description = 'Chosen per arm and equal in every arm: the agent tool and the model that do the task.' %}
+    {% set controls_options = system.controls %}
+    {% set control_prefix = 'arm.' ~ arm ~ '.control.' %}
+    {% include 'controls.html' %}
+  </div>
+  {% endfor %}
+  </div>
+  <p class="hint" data-part="logins">Logins on this computer, copied into both containers of
+    every arm before start: {% for name in logins %}<code>{{ name }}</code>{{ ", " if not loop.last }}{% else %}none{% endfor %}.</p>
+</fieldset>
+
+<fieldset class="task">
+  <legend>3. The stages</legend>
+  <p class="hint">Arms run in parallel. Each arm runs its stages in order, and each next stage starts with a
+    copy of that arm's completed workspace. The builder prompt and build task requirements
+    are shared across arms. The harness sends the same requirements to the builder and reviewer.
+    <button type="button" id="add-stage">Add stage</button></p>
+  <input type="hidden" name="stages" id="stages" value="{{ form.get('stages', '') }}">
+  <div id="stage-editors">
+  {% for stage in stage_names %}
+  <div class="stage" data-stage="{{ stage }}">
+    <h3>Stage {{ loop.index }} <input class="stage-name" type="text" value="{{ stage }}"
+      pattern="[a-z][a-z0-9_-]*"></h3>
+    <label class="field"><span class="name">Reviewer mode for this stage</span>
+      <select name="stage.{{ stage }}.environment_variant">
+        <option value="">Use experiment default</option>
+        {% for v in environment.variants %}
+        <option value="{{ v.name }}" {% if form.get('stage.' ~ stage ~ '.environment_variant') == v.name %}selected{% endif %}>{{ v.name }}</option>
+        {% endfor %}
+      </select></label>
+    {% if builder_prompts %}
+    <label class="field"><span class="name">Fill builder prompt from a draft</span>
+      <select class="prompt-choice">
+        <option value="">Custom prompt</option>
+        {% for prompt in builder_prompts %}
+        <option value="{{ prompt.id }}">{{ prompt.label }}</option>
+        {% endfor %}
+      </select></label>
+    {% endif %}
+    <label class="field"><span class="name">Builder prompt <em>required</em></span>
+      <textarea name="stage.{{ stage }}.task" rows="5">{{ form.get('stage.' ~ stage ~ '.task', '') }}</textarea></label>
+    <fieldset class="task-requirements">
+      <legend>Build task requirements and completion criteria</legend>
+      <p class="hint">Write these once for this stage. The harness gives the same text to
+        the builder and reviewer. Grading determines when the stage ends.</p>
+      {% if requirement_drafts %}
+      <label class="field"><span class="name">Fill requirements from a draft</span>
+        <select class="requirement-choice">
+          <option value="">Custom requirements</option>
+          {% for draft in requirement_drafts %}
+          <option value="{{ draft.id }}">{{ draft.label }}</option>
+          {% endfor %}
+        </select></label>
+      {% endif %}
+      <label class="field"><span class="name">Requirements</span>
+        <textarea name="stage.{{ stage }}.task_requirements" rows="8">{{ form.get('stage.' ~ stage ~ '.task_requirements', '') }}</textarea></label>
+    </fieldset>
+  </div>
+  {% endfor %}
+  </div>
+  {% if builder_prompts %}
+  <script type="application/json" id="builder-prompts">{{ builder_prompts | tojson }}</script>
+  {% endif %}
+  {% if requirement_drafts %}
+  <script type="application/json" id="requirement-drafts">{{ requirement_drafts | tojson }}</script>
+  {% endif %}
+  <label class="field"><span class="name">Initial workspace directory</span>
+    <input type="text" name="initial_workspace_source"
+      value="{{ form.get('initial_workspace_source', '') }}">
+    <small class="description">Optional local directory copied into each arm before stage 1.</small>
+  </label>
+</fieldset>
+
+<fieldset class="episode">
+  <legend>4. The environment and the arm</legend>
+  <p class="hint">One experiment is one seed. Each arm runs against its own copy of the seed.
+    The model, the start state, and the limits are the same in each arm.</p>
+  <label class="field">
+    <span class="name">Seed <small>one integer</small></span>
+    <input type="text" name="seed" value="{{ form.get('seed', '') }}">
+  </label>
+  <div class="field">
+    <span class="name">Variant <small>{{ environment.environment_name }} {{ environment.environment_version }}</small></span>
+    <div class="options">
+      {% for v in environment.variants %}
+      <label class="option" title="{{ v.description }}">
+        <input type="radio" name="variant" value="{{ v.name }}" {% if form.get('variant') == v.name %}checked{% endif %}>
+        <span class="form-name">{{ v.name }}</span>{% if loop.first %} <span class="standard">standard</span>{% endif %}
+      </label>
+      {% endfor %}
+    </div>
+  </div>
+  {% for p in environment.difficulty %}
+  <label class="field">
+    <span class="name">difficulty {{ p.name }} <small>{{ p.type }}</small></span>
+    <input type="text" name="difficulty.{{ p.name }}" value="{{ form.get('difficulty.' ~ p.name, '') }}" placeholder="{{ p.example }}">
+    <small class="description">{{ p.description }}</small>
+  </label>
+  {% else %}
+  <p class="hint">The difficulty has no params at this version.</p>
+  {% endfor %}
+  {% set controls_title = 'controls of the environment' %}
+  {% set controls_description = "Chosen once for the experiment: the agent tool, model, and effort of the Judge. Independent of the system's." %}
+  {% set controls_options = environment.controls %}
+  {% set control_prefix = 'environment.control.' %}
+  {% include 'controls.html' %}
+  <label class="field">
+    <span class="name">Grade limit <small>grade_limit_s, seconds</small></span>
+    <input type="text" name="grade_limit_s" value="{{ form.get('grade_limit_s', '') }}">
+    <small class="description">The bound of the grade, not of the system: how long the harness waits
+      for the environment's terminal after the grade signal. The system's bound is limits.time_limit_s.</small>
+  </label>
+  <div class="field">
+    <span class="name">The two pairs <small>from the address, passed in the inventory</small></span>
+    <span class="derived" data-part="pairs">
+      {% for kind in ("system", "environment") %}{% set v = versions[kind] %}
+      {{ kind }}: <code>{{ v.repository }}</code> at <code data-commit="{{ v.commit }}">{{ v.commit[:12] }}</code> (<code>{{ v.id }}</code>){{ " · " if not loop.last }}
+      {% endfor %}
+    </span>
+  </div>
+  <div class="field">
+    <span class="name">Model</span>
+    <span class="derived">The model id is the control <code>model_id</code> of the first arm.</span>
+  </div>
+  <label class="field">
+    <span class="name">Start state</span>
+    <input type="text" name="start_state" value="{{ form.get('start_state', '') }}">
+  </label>
+  <div class="field limits">
+    <span class="name">Limits</span>
+    <div>
+      {% for name, kind in limits %}
+      <label class="param">
+        <span class="name">{{ name }} <small>{{ kind }}</small></span>
+        <input type="text" name="limits.{{ name }}" value="{{ form.get('limits.' ~ name, '') }}">
+      </label>
+      {% endfor %}
+    </div>
+  </div>
+</fieldset>
+
+<fieldset class="design">
+  <legend>5. The variable and the repeats</legend>
+  <p class="hint">The variable names what differs between the arms. The repeats are how many runs of the
+    manifest make one series; the series is judged over the mean score of each arm.</p>
+  <div class="field">
+    <span class="name">Variable</span>
+    <div class="options">
+      <label class="option" title="each other arm differs from the control in exactly one slot, the same slot in each">
+        <input type="radio" name="variable" value="slot" {% if form.get('variable') == 'slot' %}checked{% endif %}>
+        <span class="form-name">slot</span></label>
+      <label class="option" title="each other arm differs from the control in at least one slot; the configuration as a whole">
+        <input type="radio" name="variable" value="configuration" {% if form.get('variable') == 'configuration' %}checked{% endif %}>
+        <span class="form-name">configuration</span></label>
+      <label class="option" title="each other arm has the same slots as the control: an A/A run">
+        <input type="radio" name="variable" value="none" {% if form.get('variable') == 'none' %}checked{% endif %}>
+        <span class="form-name">none</span></label>
+    </div>
+  </div>
+  <label class="field">
+    <span class="name">Repeats <small>runs in the series, one integer</small></span>
+    <input type="text" name="repeats" value="{{ form.get('repeats', '') }}">
+  </label>
+</fieldset>
+
+<fieldset class="rule">
+  <legend>6. The decision rule</legend>
+  <p class="hint">Write the rule before the data. The highest-scoring completed non-control arm is compared with the control in each run; the series compares the means.</p>
+  <div class="field">
+    <span class="name">Metric</span>
+    <div class="options">
+      {% for m in metrics %}
+      <label class="option">
+        <input type="radio" name="rule.metric" value="{{ m }}" {% if form.get('rule.metric') == m %}checked{% endif %}>
+        <span class="form-name">{{ m }}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </div>
+  <label class="field">
+    <span class="name">Supported if the difference is at least</span>
+    <input type="text" name="rule.supported_if_difference_at_least" value="{{ form.get('rule.supported_if_difference_at_least', '') }}">
+  </label>
+  <label class="field">
+    <span class="name">Not supported if the difference is at most</span>
+    <input type="text" name="rule.not_supported_if_difference_at_most" value="{{ form.get('rule.not_supported_if_difference_at_most', '') }}">
+  </label>
+</fieldset>
+
+{% if variable %}
+<p class="ok" data-part="variable">The manifest is valid. The variable: <code>{{ variable }}</code>. Nothing was written.</p>
+{% endif %}
+<p class="submit">
+  <button type="submit" name="action" value="check" id="check">Check</button>
+  <button type="submit" id="submit">Write {{ next_id }} and start it</button>
+</p>
+</form>
+{% endblock %}

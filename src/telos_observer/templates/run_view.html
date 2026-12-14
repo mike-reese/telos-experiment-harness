@@ -1,0 +1,213 @@
+{# The run view of one arm: what the store holds of it, and nothing the store does not. #}
+{% if view.row is none or view.row.status == "planned" %}
+<p class="status planned">This arm is planned and has not started.</p>
+{% else %}
+{% set row = view.row %}
+{% set sep = "&" if "?" in base_url and not base_url.endswith("?") else "" %}
+
+<div class="part" data-part="workspace-tree">
+  <div class="text">
+    <h3>Workspace files</h3>
+    <p>The arm's current directory structure. Modification times show where files have changed.</p>
+  </div>
+  <div>
+    {% if view.live.workspace.entries %}
+    <div class="workspace-tree" data-scroll-key="workspace-tree">
+      {% for entry in view.live.workspace.entries %}
+      <div data-kind="{{ entry.kind }}"><code style="padding-left: {{ entry.depth * 16 }}px" title="{{ entry.path }}">{{ entry.name }}{% if entry.kind == 'directory' %}/{% endif %}</code> <small>{{ entry.modified }}</small></div>
+      {% endfor %}
+    </div>
+    {% if view.live.workspace.truncated %}<p class="hint">Showing the first 2,000 entries.</p>{% endif %}
+    {% else %}<p class="empty">No workspace files yet.</p>{% endif %}
+  </div>
+</div>
+
+<div class="part" data-part="durations">
+  <div class="text">
+    <h3>The two phases</h3>
+    <p>The end of an arm is two events: the system's terminal, then the environment's terminal
+      after the grade signal. Each phase has its own bound. The durations are the harness's own
+      clock, from <code>harness_log</code>.</p>
+  </div>
+  <table class="durations">
+    <thead><tr><th>phase</th><th>from</th><th>to</th><th>seconds</th></tr></thead>
+    <tbody>
+    {% for d in view.durations %}
+    <tr data-phase="{{ d.phase }}" data-state="{{ d.state }}">
+      <td>{{ d.title }}</td>
+      <td>{% if d.start %}<code>{{ d.start.event }}</code> {{ d.start.time }}{% else %}–{% endif %}</td>
+      <td>{% if d.end %}<code>{{ d.end.event }}</code> {{ d.end.time }}{% else %}{{ d.state }}{% endif %}</td>
+      <td class="n" data-seconds="{{ d.seconds | num }}">{% if d.seconds is not none %}{{ d.seconds }}{% else %}{{ d.state }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="part" data-part="terminals">
+  <div class="text">
+    <h3>1. The terminals</h3>
+    <p>The final word of each writer: its last <code>terminal</code> record. The score of the
+      arm is the score of the environment's. Next to them, the identity of the run.</p>
+    <p class="status {{ row.status }}">arm {{ row.status }}</p>
+  </div>
+  <div class="three">
+    {% for w in view.writers %}
+    <table class="terminal" data-writer="{{ w.writer }}">
+      <thead><tr><th colspan="2">{{ w.writer }}</th></tr></thead>
+      <tbody>
+      {% if w.terminal %}
+        <tr><th>status</th><td><span class="status {{ w.terminal.status }}">{{ w.terminal.status }}</span></td></tr>
+        <tr><th>completed</th><td>{{ w.terminal.completed | num }}</td></tr>
+        <tr><th>score</th><td class="n{% if w.writer == 'environment' %} big{% endif %}" data-score="{{ w.terminal.score | num }}">{{ w.terminal.score | num }}</td></tr>
+        <tr><th>seq</th><td>{{ w.terminal.seq }} at {{ w.terminal.time }}</td></tr>
+        <tr><th>detail</th><td><pre data-part="detail">{{ w.terminal.detail | json }}</pre></td></tr>
+      {% else %}
+        <tr><td colspan="2" class="empty">no terminal record</td></tr>
+      {% endif %}
+      </tbody>
+    </table>
+    {% endfor %}
+    <table class="identity">
+      <tbody>
+        {% for kind in ("system", "environment") %}
+        <tr><th>{{ kind }}</th><td><code>{{ view.identity.get(kind ~ "_repository") or "–" }}</code> at <code>{{ view.identity.get(kind ~ "_commit") or "–" }}</code></td></tr>
+        <tr><th>{{ kind }} version</th><td><code>{{ view.identity.get(kind ~ "_version") or "–" }}</code>: <code>{{ view.identity.get(kind ~ "_image") }}</code> <small>{{ (view.identity.get(kind ~ "_image_id") or "")[:19] }}</small></td></tr>
+        {% endfor %}
+        <tr><th>contract version</th><td>{{ view.identity.get("contract_version") }}</td></tr>
+        <tr><th>configuration hash</th><td><code>{{ view.identity.get("configuration_hash") }}</code></td></tr>
+        <tr><th>model</th><td>{{ view.identity.get("model_id") }}</td></tr>
+        <tr><th>environment controls</th><td data-part="environment-controls">{% for key, value in (view.identity.get("environment_controls") or {}).items() %}<code>{{ key }}: {{ value }}</code>{% if not loop.last %}<br>{% endif %}{% else %}none{% endfor %}</td></tr>
+        <tr><th>seed</th><td>{{ view.identity.get("seed") }}</td></tr>
+        <tr><th>network</th><td><code>{{ view.network or "–" }}</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="part" data-part="measurements">
+  <div class="text">
+    <h3>2. The measurements</h3>
+    <p>Each measurement the catalog of the writer's version declares, drawn by its role: a
+      <code>progress</code> measurement with a total as a strip of steps; any other as a
+      table of value by <code>seq</code>. The catalog is the JSON of the version row whose
+      image ran. The observer holds no name; the catalog does.</p>
+  </div>
+  <div>
+    {% for w in view.writers %}
+    <h4>{{ w.writer }}</h4>
+    {% if w.version %}<p class="hint" data-version="{{ w.version.id }}">version <code>{{ w.version.id }}</code></p>
+    {% else %}<p class="hint" data-version="">no version row names this image; the measurements are shown with no role</p>{% endif %}
+    {% for m in w.measurements %}
+    <div class="measurement" data-writer="{{ w.writer }}" data-name="{{ m.name }}" data-role="{{ m.role or '' }}">
+      <p class="name"><b>{{ m.name }}</b> <small>{{ m.role or "no role" }}: {{ m.description }}</small></p>
+      {% if m.strip %}
+      <div class="strip" data-progress="{{ m.last | num }} of {{ m.of | num }}">
+        {% for step in range(m.of | int) %}<span class="step{% if step < m.last %} done{% endif %}"></span>{% endfor %}
+        <span class="count">{{ m.last | num }} of {{ m.of | num }}</span>
+      </div>
+      {% elif m.points %}
+      <table class="values">
+        <thead><tr><th>seq</th><th>time</th><th>value</th>{% if m.of is not none %}<th>of</th>{% endif %}</tr></thead>
+        <tbody>
+        {% for v in m.points %}<tr><td class="n">{{ v.seq }}</td><td>{{ v.time }}</td><td class="n">{{ v.value | num }}</td>{% if m.of is not none %}<td class="n">{{ v.of | num }}</td>{% endif %}</tr>{% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">no value yet</p>
+      {% endif %}
+    </div>
+    {% else %}
+    <p class="empty">The catalog declares no measurement.</p>
+    {% endfor %}
+    {% endfor %}
+  </div>
+</div>
+
+<div class="part" data-part="records">
+  <div class="text">
+    <h3>3. The records</h3>
+    <p>The record stream of each writer: <code>seq</code>, <code>time</code>, <code>event</code>,
+      and the payload as JSON, stored as is. A click on an event name filters the stream.</p>
+  </div>
+  <div>
+    {% for w in view.writers %}
+    <h4>{{ w.writer }} <small>{{ w.records.total }} records</small></h4>
+    <p class="filter" data-writer="{{ w.writer }}">Event:
+      <a href="{{ base_url }}"{% if not view.event %} class="current"{% endif %}>all</a>
+      {% for name in w.records.events %}
+      <a href="{{ base_url }}{{ sep }}event={{ name | q }}"{% if name == view.event %} class="current"{% endif %}>{{ name }}</a>
+      {% endfor %}
+    </p>
+    <table class="records" data-writer="{{ w.writer }}" data-shown="{{ w.records.rows | length }}">
+      <thead><tr><th>seq</th><th>time</th><th>event</th><th>payload</th></tr></thead>
+      <tbody>
+      {% for r in w.records.rows %}
+      <tr class="record" data-seq="{{ r.seq }}" data-event="{{ r.event }}">
+        <td class="n">{{ r.seq }}</td><td>{{ r.time }}</td><td class="event">{{ r.event }}</td>
+        <td><details><summary>payload</summary><pre>{{ r.payload | json }}</pre></details></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="empty">no record</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="part" data-part="containers">
+  <div class="text">
+    <h3>4. The containers</h3>
+    <p>The two containers of the arm: the image and its id, the variables as passed, the
+      mounts, the exit code, and whether the harness stopped it.</p>
+  </div>
+  <div>
+    {% for w in view.writers %}
+    {% set c = w.container %}
+    <details class="container" data-writer="{{ w.writer }}"{% if c %} open{% endif %}>
+      <summary>{{ w.writer }}{% if c %}: <code>{{ c.name }}</code>{% else %} (no container row){% endif %}</summary>
+      {% if c %}
+      <table class="container">
+        <tbody>
+          <tr><th>image</th><td><code>{{ c.image }}</code> <small>{{ (c.image_id or "")[:19] }}</small></td></tr>
+          <tr><th>network</th><td><code>{{ c.network }}</code></td></tr>
+          <tr><th>exit code</th><td>{{ c.exit_code | num }}</td></tr>
+          <tr><th>stopped by the harness</th><td>{{ c.stopped_by_harness | num }}</td></tr>
+          <tr><th>logins handed</th><td data-part="logins">{% for name in c.logins %}<code>{{ name }}</code>{{ ", " if not loop.last }}{% else %}none{% endfor %}</td></tr>
+          <tr><th>variables</th><td><pre>{{ c.variables | json }}</pre></td></tr>
+          <tr><th>mounts</th><td><pre>{{ c.mounts | json }}</pre></td></tr>
+        </tbody>
+      </table>
+      {% endif %}
+    </details>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="part" data-part="harness-log">
+  <div class="text">
+    <h3>5. The harness log</h3>
+    <p>Each step of the harness for this arm, from <code>harness_log</code>, and the failures
+      of the arm row.</p>
+  </div>
+  <div>
+    {% if row.failures %}
+    <ul class="problems">{% for f in row.failures %}<li>{{ f.step }}: {{ f.message }}</li>{% endfor %}</ul>
+    {% else %}
+    <p class="ok">No failure.</p>
+    {% endif %}
+    <table class="log">
+      <thead><tr><th>seq</th><th>time</th><th>event</th><th>details</th></tr></thead>
+      <tbody>
+      {% for e in view.log %}
+      <tr data-event="{{ e.event }}"><td class="n">{{ e.seq }}</td><td>{{ e.time }}</td><td class="event">{{ e.event }}</td><td><code>{{ e.details | json }}</code></td></tr>
+      {% else %}
+      <tr><td colspan="4" class="empty">no step yet</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <details><summary>the arm row</summary><pre>{{ row.model_dump() | json }}</pre></details>
+  </div>
+</div>
+{% endif %}

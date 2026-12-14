@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}New experiment: the {{ kind }} version{% endblock %}
+{% block content %}
+<h1>New experiment <span class="title">the version of <code>{{ pair.repository.name }}</code> at <code>{{ pair.commit[:12] }}</code></span></h1>
+{% include "choices.html" %}
+<p class="lead">
+  The state of this pair is a query over the version rows and the build rows of the store. A
+  build is a row the build process acts on; the flow goes on from a version that passed.
+</p>
+{% if message %}<p class="problem" data-part="message">{{ message }}</p>{% endif %}
+<section class="version-state" data-part="version" data-kind="{{ kind }}" data-state="{{ pair.state }}">
+  {% if pair.state == "building" %}
+  {% set b = pair.building[0] %}
+  <p class="status running">building since <code>{{ b.requested_at }}</code>{% if b.counterpart_repository %} with <code>{{ b.counterpart_repository }}</code> at <code>{{ b.counterpart_commit[:12] }}</code>{% endif %}</p>
+  <p class="hint">This page reads the store again each {{ poll_s }} s. When the row is acted, the page shows the version.</p>
+  {% else %}
+  {% if pair.state == "none" %}
+  <p class="status no-run" data-part="no-image">no image of this commit</p>
+  {% else %}
+  {% set v = pair.view %}
+  <p class="status failed">the latest version <code>{{ v.row.id }}</code> {{ v.state }}{% if v.failed_check %}: <code class="failed-check">{{ v.failed_check }}</code>{% endif %}, built at {{ v.row.built_at }}</p>
+  <table class="checks" data-part="checks">
+    <thead><tr><th>check</th><th>passed</th><th>detail</th></tr></thead>
+    <tbody>
+    {% for name, ok, detail in v.row.checks or [] %}
+    <tr data-check="{{ name }}"><td><code>{{ name }}</code></td><td>{{ "passed" if ok else "failed" }}</td><td>{{ detail }}</td></tr>
+    {% else %}
+    <tr><td colspan="3" class="empty">no check ran</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if v.conformance %}<p><a href="{{ v.conformance }}">the conformance run</a>: the rows and the record stream of the episode; the evidence file is in its artifact root.</p>{% endif %}
+  <pre class="log" data-part="log">{{ v.row.log }}</pre>
+  {% endif %}
+  <form method="post" action="/inventory/build" class="build" data-part="build">
+    <input type="hidden" name="name" value="{{ pair.repository.name }}">
+    <input type="hidden" name="ref" value="{{ pair.commit }}">
+    <input type="hidden" name="next" value="{{ address }}">
+    <p class="actions"><button type="submit">{{ "Build again" if pair.state == "failed" else "Build" }}</button>
+      <small>the harness takes the tree of this commit, builds, runs the conformance episode, and judges</small></p>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

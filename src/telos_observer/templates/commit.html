@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}New experiment: the {{ kind }} commit{% endblock %}
+{% block content %}
+<h1>New experiment <span class="title">select the commit of <code>{{ pair.repository.name }}</code></span></h1>
+{% include "choices.html" %}
+<p class="lead">
+  The branches and the recent commits of <code>{{ pair.repository.checkout }}</code>, newest
+  first, read from git now. The branch list narrows the table to the commits of one branch.
+  Each is marked by the state of its latest version in the inventory. A passed commit goes on
+  to the next step; any other goes to its version page.
+</p>
+{% if message %}<p class="problem" data-part="message">{{ message }}</p>{% endif %}
+<section class="commits" data-part="commits" data-kind="{{ kind }}">
+  {% if branches %}
+  <p class="branches" data-part="branches">Refs:
+    {% for b in branches %}<a href="{{ b.address }}"><code>{{ b.ref }}</code></a>{{ " " }}{% endfor %}
+  </p>
+  {% endif %}
+  <form method="get" action="/new" class="branch" data-part="branch">
+    {% for key, value in query.items() if key not in (kind ~ '_commit', 'branch') %}
+    <input type="hidden" name="{{ key }}" value="{{ value }}">
+    {% endfor %}
+    <label class="field">
+      <span class="name">Branch <small>show the commits of one branch, or of all</small></span>
+      <select name="branch" onchange="this.form.submit()">
+        <option value=""{% if not branch %} selected{% endif %}>All branches</option>
+        {% for name in branch_names %}<option value="{{ name }}"{% if name == branch %} selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <noscript><p class="actions"><button type="submit">Show</button></p></noscript>
+  </form>
+  <table class="commits">
+    <thead><tr><th>commit</th><th>subject</th><th>date</th><th>refs</th><th>version</th></tr></thead>
+    <tbody>
+    {% for c in commits %}
+    <tr class="commit" data-commit="{{ c.commit.hash }}" data-state="{{ c.state }}">
+      <td><a href="{{ c.address }}"><code>{{ c.commit.hash[:12] }}</code></a></td>
+      <td>{{ c.commit.subject }}</td>
+      <td>{{ c.commit.committed_at }}</td>
+      <td>{% for ref in c.commit.refs %}<code>{{ ref }}</code>{{ " " }}{% endfor %}</td>
+      <td><span class="status {{ 'completed' if c.state == 'passed' else c.state }}">{{ c.state }}</span>{% if c.version %} <code>{{ c.version.id }}</code>{% endif %}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" class="empty">The checkout has no commit.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <form method="get" action="/new" class="ref" data-part="ref">
+    {% for key, value in query.items() if key not in (kind ~ '_commit', 'branch') %}
+    <input type="hidden" name="{{ key }}" value="{{ value }}">
+    {% endfor %}
+    <label class="field">
+      <span class="name">Any ref <small>a commit, a branch, or a tag of the checkout</small></span>
+      <input type="text" name="{{ kind }}_commit" value="">
+    </label>
+    <p class="actions"><button type="submit">Choose this ref</button></p>
+  </form>
+</section>
+{% endblock %}

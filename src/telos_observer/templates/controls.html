@@ -1,0 +1,20 @@
+<section class="section" data-section="controls" data-kind="controls"{% if control_prefix == 'environment.control.' %} data-part="environment-controls"{% endif %}>
+  <h4>{{ controls_title }}</h4>
+  <p class="description">{{ controls_description }}</p>
+  {% for key, options in controls_options.items() %}
+  <div class="control">
+    <span class="name">{{ key }}</span>
+    <div class="options">
+      {% for o in options %}
+      <label class="option" title="{{ o.description }}">
+        <input type="radio" name="{{ control_prefix }}{{ key }}" value="{{ o.name }}"
+          {% if form.get(control_prefix ~ key) == o.name %}checked{% endif %}>
+        <span class="form-name">{{ o.name }}</span>{% if loop.first %} <span class="standard">standard</span>{% endif %}
+      </label>
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <p class="hint">this {{ 'environment' if control_prefix == 'environment.control.' else 'system' }} declares no control</p>
+  {% endfor %}
+</section>

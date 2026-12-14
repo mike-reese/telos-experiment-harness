@@ -1,0 +1,51 @@
+# The joint test: one arm through the real environment, the real Telos, and the real model.
+# It is off the ledger: only `E<3 digits>` directories are experiments of the ledger.
+kind: experiment
+experiment_id: joint-test
+card:
+  title: The joint test
+  question: Does one prompt go through the three systems with the real model?
+  hypothesis: The three systems agree on the contracts, so one run ends with a score.
+  prediction: The run ends with harness status completed and a score above 0.
+  falsifier: A failure in any step of the run.
+  tags: [joint-test]
+  parent_question: none
+  depends_on: none
+initial_workspace: null
+stages:
+  - name: stage-1
+    task: Solve the puzzle. The page shows what it wants. The puzzle is complete when the page says so.
+    task_requirements: null
+seed: 1
+variable: none
+repeats: 1
+arms:
+  control:
+    slots:
+      interpret: {form: null_form, params: {}}
+      truth_derivation: {form: null_form, params: {}}
+      decide_next_work: {form: model, params: {}}
+      retrieval: {form: null_form, params: {}}
+      selection: {form: null_form, params: {token_budget: 2000}}
+      context_shape: {form: null_form, params: {}}
+    controls: {agent_harness: codex-cli, model_id: gpt-5.6-sol, reasoning_effort: medium}
+    model: {id: gpt-5.6-sol, endpoint: codex-cli}
+    start_state: empty
+    limits: {confidence_threshold: 0.9, time_limit_s: 600, spending_limit_usd: 1.0}
+# The harness resolves each pair below to the latest version that passed the judge.
+# A repository is registered with `telos-experiment register`; a commit is built with
+# `telos-experiment build`.
+environment:
+  repository: telos-sim-puzzle
+  commit: d40107d3b0b2e5f1d129680b367cca038a5ffc92
+  variant: envoy
+  difficulty: {max_stage: 1}
+  controls: {}
+  grade_limit_s: 30
+system:
+  repository: telos-core
+  commit: fd8deb3202260bde6f5f50008e4dd5d7901efade
+decision_rule:
+  metric: score
+  supported_if_difference_at_least: 0.1
+  not_supported_if_difference_at_most: 0.0

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Observer{% endblock %}</title>
+<link rel="stylesheet" href="/static/observer.css">
+</head>
+<body{% if running %} data-running="{{ poll_s }}"{% endif %}>
+<header class="top">
+  <a class="brand" href="/">Telos observer</a>
+  <nav>
+    <a href="/">Ledger</a>
+    <a href="/inventory">Inventory</a>
+    <a href="/new">New experiment</a>
+    <a href="/archive">Archive</a>
+  </nav>
+</header>
+{# The part of a page the live refresh never swaps. It changes only by a reload. #}
+{% block steady %}{% endblock %}
+<main id="content">
+{% block content %}{% endblock %}
+</main>
+<script src="/static/observer.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

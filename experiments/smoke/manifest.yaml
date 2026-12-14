@@ -1,0 +1,56 @@
+schema_version: 1
+experiment_id: infrastructure-smoke
+experiment_version: "1.0.0"
+title: Deterministic infrastructure smoke test
+experiment_type: mechanical_test
+status: draft
+claim: The harness constructs, executes, scores, and preserves every declared trial.
+scope: Local deterministic echo fixtures only; no scientific or Telos causal evidence.
+independent_variable:
+  name: marker prefix
+  description: A literal marker prepended to the same episode input.
+conditions:
+  - id: plain
+    description: Unmarked input
+    value: ""
+  - id: marked
+    description: Input with a fixed marker
+    value: "[probe] "
+controls:
+  - Same episode input and common request template in both conditions.
+  - Same deterministic adapter and exact-match evaluator.
+  - A fresh adapter instance for every condition and repetition.
+stop_conditions:
+  - Stop interpreting results if any fixture or shared implementation changes during a run.
+  - Treat missing, failed, or skipped trials as infrastructure failures, never scientific evidence.
+episode_source:
+  path: episodes.jsonl
+request_template: "{condition_value}{input}"
+model_adapter:
+  kind: deterministic_echo
+  version: "1"
+evaluator:
+  kind: deterministic_exact_match
+  version: "1"
+repetitions_per_episode: 2
+execution:
+  evidence_mode: exploratory
+  strategy: serial
+  on_error: continue
+randomization:
+  condition_order: shuffle
+  seed: 17
+acceptance_criteria:
+  - id: plain-exact
+    condition: plain
+    metric: exact_match
+    minimum_mean: 1.0
+    rationale: Every unmarked fixture must round-trip exactly.
+  - id: marked-exact
+    condition: marked
+    metric: exact_match
+    minimum_mean: 1.0
+    rationale: Every marker must survive construction and persistence exactly.
+artifact_policy:
+  preserve_raw: true
+notes: Phase 0 only. Passing this test establishes no claim about LLM response quality.

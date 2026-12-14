@@ -1,0 +1,58 @@
+{# The register form: a kind, a name, a checkout path. Included by the inventory page and by
+   the select page of the flow, which fixes the kind and sets `next` and `choose`. #}
+<form method="post" action="/inventory/register" class="register" data-part="register">
+  <input type="hidden" name="next" value="{{ next }}">
+  {% if choose %}<input type="hidden" name="choose" value="{{ choose }}">{% endif %}
+  {% if kind_fixed %}
+  <input type="hidden" name="kind" value="{{ kind_fixed }}">
+  {% else %}
+  <div class="field">
+    <span class="name">Kind</span>
+    <div class="options">
+      <label class="option"><input type="radio" name="kind" value="system" checked> <span class="form-name">system</span></label>
+      <label class="option"><input type="radio" name="kind" value="environment"> <span class="form-name">environment</span></label>
+    </div>
+  </div>
+  {% endif %}
+  <label class="field">
+    <span class="name">Name <small>[a-z0-9][a-z0-9._-]*; the image name</small></span>
+    <input type="text" name="name" value="{{ register_name or '' }}">
+  </label>
+  <label class="field">
+    <span class="name">Checkout <small>the root of a git repository on this computer</small></span>
+    <input type="text" name="checkout" value="{{ register_path or '' }}">
+  </label>
+  <p class="actions">
+    <button type="submit">Register</button>
+    <a href="{{ browse_url }}">Browse</a>
+  </p>
+</form>
+{% if browse %}
+<div class="browse" data-part="browse" data-path="{{ browse.path }}">
+  <p class="request">Directories under <code>{{ browse.path }}</code>
+    {% if browse.parent %}· <a href="{{ with_browse(browse.parent) }}">up</a>{% endif %}</p>
+  {% if browse.message %}<p class="problem">{{ browse.message }}</p>{% endif %}
+  <ul class="directories">
+    {% for d in browse.directories %}
+    <li><a href="{{ with_browse(d | string) }}">{{ d.name }}/</a></li>
+    {% else %}
+    <li class="empty">no directory here</li>
+    {% endfor %}
+  </ul>
+  {% if browse.repository %}
+  <form method="post" action="/inventory/register" class="register" data-part="register-this">
+    <input type="hidden" name="next" value="{{ next }}">
+    {% if choose %}<input type="hidden" name="choose" value="{{ choose }}">{% endif %}
+    {% if kind_fixed %}
+    <input type="hidden" name="kind" value="{{ kind_fixed }}">
+    {% else %}
+    <label class="option"><input type="radio" name="kind" value="system" checked> system</label>
+    <label class="option"><input type="radio" name="kind" value="environment"> environment</label>
+    {% endif %}
+    <input type="hidden" name="checkout" value="{{ browse.path }}">
+    <label class="option">as <input type="text" name="name" value="{{ browse.name }}"></label>
+    <button type="submit">Register this checkout</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}

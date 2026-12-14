@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block title %}{{ experiment.id }}{% endblock %}
+{% block content %}
+{% set card = experiment.card %}
+<h1>{{ experiment.id }} <span class="title">{{ card.title }}</span></h1>
+
+<section class="card" data-part="card">
+  <h2>The card</h2>
+  <dl>
+    <dt>Group</dt><dd>{% if group %}<a href="{{ '/archive' if archived else '/' }}?group={{ group.group_id | q }}">{{ group.group_id }} — {{ group.name }}</a>{% else %}–{% endif %}</dd>
+    <dt>Question</dt><dd>{{ card.question }}</dd>
+    <dt>Hypothesis</dt><dd>{{ card.hypothesis }}</dd>
+    <dt>Prediction</dt><dd>{{ card.prediction }}</dd>
+    <dt>Falsifier</dt><dd>{{ card.falsifier }}</dd>
+    <dt>Tags</dt><dd>{{ experiment.tags | join(", ") or "–" }}</dd>
+    <dt>Parent question</dt><dd>{{ card.parent_question }}</dd>
+    <dt>Depends on</dt><dd>{{ card.depends_on if card.depends_on is string else card.depends_on | join(", ") }}</dd>
+    <dt>Stages</dt><dd>{{ (selected.manifest if selected else experiment.manifest).stages | length }}</dd>
+  </dl>
+  <p class="actions">
+    {% if not archived %}
+    {% if selected and selected.status == "running" %}
+    <form method="post" action="/experiments/{{ experiment.id }}/stop" class="inline" data-part="stop">
+      <button type="submit" name="scope" value="experiment">Stop experiment</button>
+    </form>
+    {% else %}
+    <form method="post" action="/experiments/{{ experiment.id }}/run" class="inline">
+      <button type="submit" name="run" value="{{ experiment.id }}"{% if running %} disabled{% endif %}>Run again</button>
+    </form>
+    {% endif %}
+    {% endif %}
+    {% if selected %}
+    <form method="get" action="/new/from/{{ experiment.id | q }}/{{ selected.id | q }}" class="inline">
+      <button type="submit">Configure new experiment from this run</button>
+    </form>
+    {% endif %}
+    <a href="/">Ledger</a>
+  </p>
+</section>
+
+{% macro total(sum, stages, fmt) -%}
+  {%- if sum.value is none %}–{% else %}{% if fmt == "clock" %}{{ sum.value | clock }}{% else %}{{ sum.value | whole }}{% endif %}{% if sum.stages < stages %} <small>({{ sum.stages }} of {{ stages }} stages)</small>{% endif %}{% endif -%}
+{%- endmacro %}
+{% if totals %}
+<section class="card" data-part="totals">
+  <h2>Totals of this run</h2>
+  <table class="totals">
+    <thead><tr><th></th>{% for t in totals %}<th data-arm="{{ t.arm }}">{{ t.arm }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      <tr data-row="total_tokens"><th>Total token count</th>{% for t in totals %}<td class="n">{{ total(t.total_tokens, t.stages, "whole") }}</td>{% endfor %}</tr>
+      <tr data-row="build_tokens"><th>Build token count</th>{% for t in totals %}<td class="n">{{ total(t.build_tokens, t.stages, "whole") }}</td>{% endfor %}</tr>
+      <tr data-row="review_tokens"><th>Review token count</th>{% for t in totals %}<td class="n">{{ total(t.review_tokens, t.stages, "whole") }}</td>{% endfor %}</tr>
+      <tr data-row="total_s"><th>Total time</th>{% for t in totals %}<td class="n">{{ total(t.total_s, t.stages, "clock") }}</td>{% endfor %}</tr>
+      <tr data-row="build_s"><th>Build time</th>{% for t in totals %}<td class="n">{{ total(t.build_s, t.stages, "clock") }}</td>{% endfor %}</tr>
+      <tr data-row="review_s"><th>Review time</th>{% for t in totals %}<td class="n">{{ total(t.review_s, t.stages, "clock") }}</td>{% endfor %}</tr>
+      {% for entry in totals[0].scores %}{% set i = loop.index0 %}
+      <tr data-row="score-{{ entry.stage }}"><th>Score, stage {{ entry.stage }}</th>{% for t in totals %}<td class="n">{{ t.scores[i].score | num if t.scores[i] is defined else "–" }}</td>{% endfor %}</tr>
+      {% endfor %}
+      <tr data-row="mean_score"><th>Average score</th>{% for t in totals %}<td class="n">{% if t.mean_score is none %}–{% else %}{{ t.mean_score | num }}{% if t.scored_stages < t.stages %} <small>(mean of {{ t.scored_stages }} of {{ t.stages }} stages)</small>{% endif %}{% endif %}</td>{% endfor %}</tr>
+      <tr data-row="final_lines"><th>Lines of code, final stage</th>{% for t in totals %}<td class="n">{{ t.final_lines | whole if t.final_lines is not none else "not measured" }}</td>{% endfor %}</tr>
+      <tr data-row="final_complexity"><th>Mean cyclomatic complexity, final stage</th>{% for t in totals %}<td class="n">{{ t.final_complexity | num(2) if t.final_complexity is not none else "not measured" }}</td>{% endfor %}</tr>
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="verdict-block" data-part="verdict">
+  <h2>Stage {{ stage }}{% if selected %}: {{ selected.manifest.stages[stage - 1].name }}{% endif %}</h2>
+  {% if selected %}
+  <table class="stages" data-part="stages">
+    <thead><tr><th>Stage</th><th>Name</th><th>View</th></tr></thead>
+    <tbody>{% for entry in selected.manifest.stages %}
+      <tr data-stage="{{ loop.index }}" data-href="/experiments/{{ experiment.id }}?run={{ selected.id | q }}&stage={{ loop.index }}"{% if loop.index == stage %} class="current"{% endif %}>
+        <td>{{ loop.index }}</td>
+        <td><a href="/experiments/{{ experiment.id }}?run={{ selected.id | q }}&stage={{ loop.index }}">{{ entry.name }}</a></td>
+        <td>{% if loop.index == stage %}Viewing{% else %}Open{% endif %}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+  <details><summary>Builder instructions</summary><pre>{{ selected.manifest.stages[stage - 1].task }}</pre></details>
+  {% if selected.manifest.stages[stage - 1].task_requirements %}
+  <details><summary>Build task requirements and completion criteria</summary><pre>{{ selected.manifest.stages[stage - 1].task_requirements }}</pre></details>
+  {% endif %}
+  {% endif %}
+  {% if starting %}
+  <p class="status running" data-verdict="running" data-part="starting">starting: the start row waits for the runner, which checks the manifest and the images</p>
+  {% elif not selected %}
+  <p class="status no-run" data-verdict="none">no run</p>
+  {% else %}
+  {% if runs | length > 1 %}
+  <p class="runs">Run:
+    {% for r in runs %}
+    {% set label = 'running' if r.status == 'running' else 'per stage' if (r.summary or {}).get('stages', []) | length > 1 else r.verdict or 'none' %}
+    <a href="/experiments/{{ experiment.id }}?run={{ r.id | q }}"{% if r.id == selected.id %} class="current"{% endif %}>{{ r.id }} <span class="verdict {{ label }}">{{ label }}</span> <span class="status {{ r.status }}">{{ r.status }}</span></a>
+    {% endfor %}
+  </p>
+  {% else %}
+  <p class="runs">Run: <code>{{ selected.id }}</code></p>
+  {% endif %}
+  <p class="verdict-line">
+    <span class="verdict big {{ verdict }}" data-verdict="{{ verdict }}">{{ verdict }}</span>
+    {% set rule = stage_summary.decision_rule if stage_summary else none %}
+    {% if contrast %}
+    {% if (selected.summary.get('summary_schema_version') or 0) >= 2 %}
+    <span class="winner" data-winning-arm="{{ contrast.arm }}">Winning arm: <strong>{{ contrast.arm }}</strong></span>
+    {% endif %}
+    <span class="difference">difference of <code>{{ rule.metric if rule }}</code>, {{ contrast.arm }} minus {{ table.names[0] }}:
+      <strong data-difference>{{ contrast.difference | num }}</strong></span>
+    {% endif %}
+  </p>
+  {% if rule %}
+  <p class="rule">Rule: supported if the difference is at least {{ rule.supported_if_difference_at_least | num }};
+    not supported if it is at most {{ rule.not_supported_if_difference_at_most | num }}; inconclusive between;
+    invalid when {% if (selected.summary.get('summary_schema_version') or 0) >= 2 %}a planned arm did not complete or has no score{% else %}an arm of the two did not complete{% endif %}.</p>
+  {% endif %}
+  {% if selected.status == "running" %}
+  <p class="hint">The run is in progress. This page reads the store again each {{ poll_s }} s.</p>
+  {% for stop in pending_stops %}
+  <p class="status running pending-stop" data-part="pending-stop" data-scope="{{ stop.scope }}">stop requested (<code>{{ stop.arm or stop.scope }}</code>) at <code>{{ stop.requested_at }}</code>, waiting for the runner</p>
+  {% endfor %}
+  {% else %}
+  <p class="run-status">Status: <span class="status {{ selected.status }}" data-part="run-status">{{ selected.status }}</span></p>
+  {% if selected.failures %}
+  <ul class="problems">{% for f in selected.failures %}<li>{{ f.step }}: {{ f.message }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% endif %}
+  {% endif %}
+  {% if refused and not starting %}
+  <p class="problem" data-part="refused">The last start was refused: {{ refused }}. No run row was written.</p>
+  {% endif %}
+</section>
+
+{% if series and series_stage %}
+<section class="card series" data-part="series" data-runs="{{ series.runs }}" data-repeats="{{ series.repeats }}"
+         data-verdict="{{ series_stage.verdict or 'none' }}">
+  <h2>The series <small>{{ series.runs }} of {{ series.repeats }} runs under this identity, stage {{ stage }}</small></h2>
+  <p class="hint">Every run of this experiment with the same two commits, seed, and configuration of each arm.
+    Each arm's mean score over its completed runs; the difference of means, this arm minus the control; the verdict
+    of the decision rule over the difference of means, <code>incomplete</code> until each arm has {{ series.repeats }} scores.</p>
+  <table class="series">
+    <thead><tr><th>Arm</th><th>n</th><th>Mean score</th><th>Min</th><th>Max</th><th>Scores</th><th>Difference of means</th><th>Verdict</th></tr></thead>
+    <tbody>
+    {% for entry in series_stage.arms %}
+    {% set item = (series_stage.contrasts | selectattr('arm', 'equalto', entry.arm) | first) if not loop.first else none %}
+    <tr data-arm="{{ entry.arm }}">
+      <th>{{ entry.arm }}{% if loop.first %} <small>the control</small>{% endif %}</th>
+      <td class="n" data-n>{{ entry.n }}</td>
+      <td class="n" data-mean>{{ entry.mean | num }}</td>
+      <td class="n">{{ entry.min | num }}</td>
+      <td class="n">{{ entry.max | num }}</td>
+      <td class="n">{{ entry.scores | map('num') | join(' / ') or '–' }}</td>
+      <td class="n" data-difference>{% if item %}{{ item.difference | num }}{% else %}–{% endif %}</td>
+      <td>{% if item %}<span class="verdict {{ item.verdict }}">{{ item.verdict }}</span>{% else %}–{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="runs">Runs of the series: {% for id in series.run_ids %}<a href="/experiments/{{ experiment.id }}?run={{ id | q }}&stage={{ stage }}"{% if id == selected.id %} class="current"{% endif %}>{{ id }}</a>{{ ", " if not loop.last }}{% endfor %}</p>
+</section>
+{% endif %}
+
+{% if table %}
+<section class="arms-table" data-part="arms">
+  <h2>The arms <small>seed {{ table.seed }}</small></h2>
+  <table class="arms">
+    <thead>
+      <tr><th></th>{% for name in table.names %}<th>{{ name }}{% if loop.first %} <small>first arm, the control</small>{% endif %}
+        {% if name in stoppable_arms %}
+        <form method="post" action="/experiments/{{ experiment.id }}/stop" class="inline" data-part="stop-arm">
+          <input type="hidden" name="scope" value="arm"><button type="submit" name="arm" value="{{ name }}">Stop {{ name }}</button>
+        </form>
+        {% endif %}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+      <tr class="variable" data-kind="{{ table.variable.kind }}">
+        <th>{{ table.variable.key or table.variable.title }}</th>
+        {% for name in table.names %}
+        {% set v = table.variable.by_arm.get(name) %}
+        {% if table.variable.kind == "slot" %}
+        <td><span class="form">{{ v.form if v else "–" }}</span>{% if v and v.params %} <code>{{ v.params | json }}</code>{% endif %}</td>
+        {% elif table.variable.kind == "configuration" %}
+        <td><code class="hash">{{ (v or table.cells[loop.index0].configuration_hash)[:12] }}</code></td>
+        {% else %}
+        <td>{% if loop.first %}–{% else %}same as the control{% endif %}</td>
+        {% endif %}
+        {% endfor %}
+      </tr>
+      <tr><th>score</th>{% for cell in table.cells %}<td class="n">{{ cell.score | num }}</td>{% endfor %}</tr>
+      <tr class="seed">
+        <th>the run of the arm</th>
+        {% for cell in table.cells %}
+        <td class="episode{% if cell.name == arm %} selected{% endif %}"
+            data-arm="{{ cell.name }}" data-selected="{{ 'true' if cell.name == arm else 'false' }}"
+            data-href="/experiments/{{ experiment.id }}?run={{ selected.id | q }}&stage={{ stage }}&arm={{ cell.name | q }}">
+          <a href="/experiments/{{ experiment.id }}?run={{ selected.id | q }}&stage={{ stage }}&arm={{ cell.name | q }}">{{ cell.name }}</a>
+          <span class="status {{ cell.status }}">{{ cell.status }}</span>
+        </td>
+        {% endfor %}
+      </tr>
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if view %}
+<section class="result-summary" data-part="score-summary" data-arm="{{ view.arm }}">
+  <h2>Score <small>arm <code>{{ view.arm }}</code>, stage {{ stage }}</small></h2>
+  {% if view.row is none or view.row.status == 'planned' %}
+  <p class="empty">This arm has not started. No score has been reported.</p>
+  {% else %}
+  {% set environment = view.writers | selectattr('writer', 'equalto', 'environment') | first %}
+  {% set terminal = environment.terminal %}
+  <div class="score-summary">
+    <strong class="score-value" data-score="{{ terminal.score | num if terminal else '–' }}">{% if terminal and terminal.score is not none %}{{ terminal.score | num }}{% else %}Not reported{% endif %}</strong>
+    <span class="status {{ view.row.status }}">arm {{ view.row.status }}</span>
+    {% if terminal %}<span>Environment terminal: {{ terminal.status }}, completed {{ terminal.completed | num }}</span>{% else %}<span>No environment terminal yet</span>{% endif %}
+  </div>
+  {% if terminal and terminal.detail is mapping and terminal.detail.get('errors') %}
+  <div class="problem" data-part="score-reported-errors">Reported errors: <pre>{{ terminal.detail.errors | json }}</pre></div>
+  {% endif %}
+  {% if terminal %}<details data-state-key="score-evidence"><summary>Score evidence from the environment terminal</summary><pre>{{ terminal.detail | json }}</pre></details>{% endif %}
+  {% endif %}
+</section>
+
+<section class="result-summary" data-part="measures-summary" data-arm="{{ view.arm }}">
+  <h2>Measures <small>arm <code>{{ view.arm }}</code>, stage {{ stage }}</small></h2>
+  {% if view.row is none or view.row.status == 'planned' %}
+  <p class="empty">This arm has not started. No measures have been reported.</p>
+  {% else %}
+  <p class="hint">All measures declared by the versions that ran, plus any other recorded measures. The latest value is shown here; the detailed arm view below shows every value.</p>
+  {% for writer_name in ('environment', 'system') %}
+  {% set writer = view.writers | selectattr('writer', 'equalto', writer_name) | first %}
+  <div class="measure-group" data-writer="{{ writer_name }}">
+    <h3>{{ writer_name | capitalize }}</h3>
+    {% if writer.version %}<p class="hint">version <code>{{ writer.version.id }}</code></p>
+    {% else %}<p class="hint">No version row names this image; recorded measures have no catalog role.</p>{% endif %}
+    {% if writer.measurements %}
+    <table class="measure-summary">
+      <thead><tr><th>Measure</th><th>Latest value</th><th>Role</th><th>Description</th></tr></thead>
+      <tbody>
+      {% for measure in writer.measurements %}
+      {% set latest = measure.points[-1] if measure.points else none %}
+      <tr data-name="{{ measure.name }}">
+        <th><code>{{ measure.name }}</code></th>
+        <td class="n">{% if latest %}{{ latest.value | num }}{% if latest.of is not none %} / {{ latest.of | num }}{% endif %}<small class="measure-time">{{ latest.time }}</small>{% else %}<span class="empty">Not reported</span>{% endif %}</td>
+        <td>{{ measure.role or 'no role' }}</td>
+        <td>{{ measure.description }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="empty">No measures declared or recorded.</p>{% endif %}
+  </div>
+  {% endfor %}
+  {% endif %}
+</section>
+
+<section class="run-view" data-part="run-view" data-arm="{{ view.arm }}">
+  <h2>The arm <code>{{ view.arm }}</code>
+    <a class="own-page" href="/runs/{{ experiment.id }}/{{ selected.id | q }}/{{ view.arm | q }}?stage={{ stage }}">own page</a></h2>
+  {% set base_url = "/experiments/" ~ experiment.id ~ "?run=" ~ (selected.id | q) ~ "&stage=" ~ stage ~ "&arm=" ~ (view.arm | q) %}
+  {% include "run_view.html" %}
+</section>
+{% endif %}
+{% endblock %}

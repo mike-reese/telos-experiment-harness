@@ -1,0 +1,12 @@
+# The observer reads this file: `telos-experiment observe [--config observer.yaml]`.
+# Each path is relative to this file. Experiments live in `experiments/` next to it.
+harness_command: [uv, run, telos-experiment]
+output_root: runs
+# Points at the bundled sample database by default; set to `tracking.db` for local live runs.
+tracking_db: examples/sample_tracking.db
+# Measurements shown on the totals card of a finished run, named as `writer.measurement`.
+totals:
+  build_tokens: [system.total_tokens]
+  review_tokens: [environment.review_tokens]
+  final_lines: [environment.lines, environment.rust_lines]
+  final_complexity: [environment.complexity_mean]
